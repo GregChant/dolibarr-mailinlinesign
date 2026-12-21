@@ -94,7 +94,7 @@ final class Settings
 			return '';
 		}
 		$path = substr($url, strlen(DOL_URL_ROOT));
-		return preg_match('~^/(?:[a-zA-Z0-9_-]+/)*mailinlinesign/admin/setup\.php$~D', $path) ? $path : '';
+		return preg_match('~^/(?:[a-zA-Z0-9_-]+/)*mailinlinesign/admin/(?:setup|smtp)\.php$~D', $path) ? $path : '';
 	}
 
 	/**
@@ -208,6 +208,9 @@ final class Settings
 			if (array_diff($users, array_keys($this->people))
 				|| in_array((int) $user->id, array_diff($users, $entry['users']), true)) {
 				throw new \DomainException('Choisissez des utilisateurs internes actifs. Pour vous ajouter, utilisez le formulaire du certificat ou demandez à un autre administrateur.');
+			}
+			if (!$users && $this->vault->smtpSettings('smtp:0:'.$from)) {
+				throw new \DomainException('Retirez le compte SMTP partagé avant son dernier signataire.');
 			}
 			if (!$users && $entry['active']) {
 				throw new \DomainException('Désactivez la signature avant de retirer le dernier signataire.');

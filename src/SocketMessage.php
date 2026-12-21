@@ -6,7 +6,7 @@ namespace MailInlineSign;
  * CMailFile configures host, authentication and retry after sendMail.
  * Reuse the prepared envelope and headers, overriding only the MIME entity.
  */
-final class SocketMessage extends \SMTPs
+class SocketMessage extends \SMTPs
 {
 	/**
 	 * Preserve the original SMTP connection options.

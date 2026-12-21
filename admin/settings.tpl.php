@@ -80,6 +80,10 @@ if ($settings->manage) {
 	}
 	print '<p class="opacitymedium">La compatibilité du certificat et de son autorité sera contrôlée à l’import. La correction des images fonctionne sans certificat.</p>';
 }
+$smtpPage = dol_buildpath('/mailinlinesign/admin/smtp.php', 1);
+if (Policy::allowed('sign')) {
+	print '<p><a class="butAction" href="'.$esc($smtpPage.'?id='.(int) $user->id).'">Mon compte SMTP</a></p>';
+}
 $locked = $settings->secure && !$edit && ($settings->manage || $settings->delegate);
 $returnPath = $locked ? Settings::returnPath($url) : '';
 $reconnect = static function (string $label, string $section) use ($esc, $returnPath): void {
@@ -130,6 +134,10 @@ foreach ($settings->profiles as $from => $entry) {
 	if (!empty($entry['legacy'])) {
 		print '<p>Profil géré sur le serveur. Contrôle du certificat à l’envoi.</p>';
 		continue;
+	}
+	if ($settings->manage && $settings->delegate) {
+		$sharedLabel = $settings->vault->smtpSettings('smtp:0:'.$from) ? 'Compte SMTP partagé actif' : 'Configurer le SMTP partagé';
+		print '<p><a href="'.$esc($smtpPage.'?shared='.hash('sha256', $from)).'">'.$sharedLabel.'</a></p>';
 	}
 	$days = Policy::deadline($entry['expires']);
 	$status = $days === null ? 'Valable jusqu’au ' : ($days === 0 ? 'Expiré le ' : 'Alerte à '.$days.' jours · Échéance le ');
@@ -184,7 +192,7 @@ if ($edit && $settings->manage) {
 	print '<details id="mis-new"'.(!$settings->profiles || $target === 'new' ? ' open' : '').'><summary>Ajouter un certificat</summary>';
 	$upload('');
 	print '</details>';
-	if ($settings->vault->profiles()) {
+	if ($settings->vault->hasEntries()) {
 		print '<details><summary>Maintenance du coffre</summary>';
 		$begin('rotate');
 		$end('Renouveler les clés de protection', 'Je dispose d’une sauvegarde complète.');

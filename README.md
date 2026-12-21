@@ -1,4 +1,4 @@
-# MailInlineSign 0.4.2 pour Dolibarr
+# MailInlineSign 0.5.0 pour Dolibarr
 
 MailInlineSign corrige les références des logos et images collées et propose la signature S/MIME
 dans **Configuration → E-mails → Images et signatures S/MIME**. Il utilise le transport standard
@@ -13,9 +13,9 @@ explicites sont conservées. Une installation neuve peut fonctionner sans modifi
 
 1. Sauvegarder la base, les documents, la configuration et les clés existantes. Pour une mise
    à jour, lire d’abord les consignes de migration ci-dessous.
-2. Utiliser le ZIP installable `module_mailinlinesign-0.4.2.zip`. Pour le construire à partir
+2. Utiliser le ZIP installable `module_mailinlinesign-0.5.0.zip`. Pour le construire à partir
    de ce dépôt, lancer `python3 package.py` puis `cd dist` et
-   `sha256sum -c module_mailinlinesign-0.4.2.zip.sha256`. L’archive de sources GitHub contient
+   `sha256sum -c module_mailinlinesign-0.5.0.zip.sha256`. L’archive de sources GitHub contient
    aussi les tests. Seul le ZIP construit par le script est destiné à Dolibarr.
 3. Dans **Configuration → Modules/Applications**, déployer le ZIP puis activer Mailinlinesign.
    Ouvrir l’onglet des e-mails ou la roue dentée avec un compte administrateur interne autorisé.
@@ -23,6 +23,38 @@ explicites sont conservées. Une installation neuve peut fonctionner sans modifi
    `MAIN_MAIL_ADD_INLINE_IMAGES_IF_DATA`. Envoyer une offre fictive avec un PNG collé et un PDF
    pour contrôler la réception. Le module traite les images reconnues par Dolibarr. Les liens
    externes et les messages déjà reçus restent inchangés.
+
+## Personnaliser un compte SMTP
+
+Sans personnalisation, Dolibarr garde ses réglages habituels. Pour un compte personnel,
+ouvrir **Utilisateurs et groupes → Utilisateurs → fiche de l’utilisateur → Compte SMTP**.
+Un utilisateur interne actif avec le droit 469317 peut gérer son propre compte. Un administrateur
+avec le droit 469315 peut aussi configurer le compte d’un utilisateur interne de son entité.
+Le droit 469317 est nécessaire pour envoyer avec le compte personnel, même sans certificat.
+
+1. Vérifier l’adresse d’envoi de la fiche. Le formulaire propose cette adresse comme identifiant.
+2. Conserver **Utiliser le serveur Dolibarr avec mes identifiants** pour reprendre le serveur,
+   le port et le chiffrement des courriels standard. Pour un autre fournisseur, sélectionner
+   **Personnaliser le serveur pour ce compte** et ajuster les valeurs préremplies.
+3. Saisir le mot de passe SMTP de la boîte mail. **Tester et enregistrer** vérifie la connexion
+   chiffrée et l’authentification avant de sauvegarder. **Tester la connexion** seul ne sauvegarde
+   rien. Ces tests n’envoient aucun message. Vérifier ensuite la livraison par un envoi de test.
+4. Pour revenir aux réglages habituels, confirmer **Retirer la personnalisation**.
+
+Pour une adresse partagée, ouvrir **Configuration → E-mails → Images et signatures S/MIME**,
+ajouter les signataires du profil de certificat puis choisir **Configurer le SMTP partagé**.
+Les droits 469315 et 469316 sont nécessaires à la configuration. Le compte partagé est
+prioritaire sur le compte personnel pour cette adresse. Seuls les signataires délégués avec
+le droit 469317 peuvent s’en servir, même lorsque la signature automatique est désactivée.
+Retirer la personnalisation avant de supprimer le profil ou son dernier signataire.
+
+En cas d’échec du compte sélectionné, le message est bloqué. Aucun nouvel essai avec
+les identifiants généraux. Le mode hérité suit les changements de port et de chiffrement.
+Après un changement de nom de serveur ou d’adresse personnelle, vérifier la fiche et
+saisir de nouveau le mot de passe. Les profils personnalisés nécessitent un serveur
+accessible en IPv4 publique, le port 465, 587 ou 2525, TLS implicite ou STARTTLS avec
+certificat valide et une authentification LOGIN ou PLAIN dans Dolibarr. OAuth2 et les
+relais privés restent utilisables avec le transport général sans profil personnalisé.
 
 ## Signer sur un hébergement mutualisé
 
@@ -113,7 +145,7 @@ Le module porte le numéro `469315`. L’activation vérifie les conflits de dé
 | 469316 | Gérer les délégations |
 | 469317 | Signer avec une adresse déléguée |
 
-**Depuis 0.4.0 ou 0.4.1**, mettre à jour le module et vérifier les droits et un envoi de test.
+**Depuis les versions 0.4.x**, mettre à jour le module et vérifier les droits et un envoi de test.
 Le format du coffre et les identifiants des droits restent inchangés. En cas d’échec initial
 sur une grande liste, refaire l’import du certificat en laissant le champ de liste vide.
 
@@ -146,6 +178,10 @@ rétablit l’envoi natif et peut laisser partir des messages non signés. En ca
 suspendre les envois et restaurer la version et ses sauvegardes correspondantes.
 
 ## Intégration et contrôles
+
+La CI GitHub Actions vérifie les fichiers PHP, les conventions Dolibarr, les envois locaux
+et la reproductibilité du ZIP. Les tests TLS utilisent des certificats fictifs et ne contactent
+aucun fournisseur de messagerie. Le ZIP exclut la CI et les tests.
 
 Le hook `completeTabsHead` complète les onglets produits par `email_admin_prepare_head`. Le hook `sendMail` du contexte mail intervient avant l’envoi par CMailFile. Les contextes emailing, ticket et réinitialisation de mot de passe restent hors périmètre. Les profils avec signature obligatoire bloquent un transport standard incompatible.
 

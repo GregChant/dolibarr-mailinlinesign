@@ -45,3 +45,6 @@ cp valid.pem current.pem
 openssl ca -config ca.cnf -revoke cert
 openssl ca -config ca.cnf -gencrl -out revoked.pem
 openssl pkcs12 -export -inkey key -in cert -certfile ca.pem -out private/1/test.p12 -passout file:private/1/test.pass
+openssl req -new -newkey rsa:2048 -nodes -subj '/CN=smtp.example.test' -keyout server.key -out server.csr
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=DNS:smtp.example.test' 'extendedKeyUsage=serverAuth' > server.cnf
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -set_serial 101 -days 1 -extfile server.cnf -out server.crt

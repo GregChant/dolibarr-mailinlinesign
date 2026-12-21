@@ -30,10 +30,14 @@ for name in personal company retained renewed; do
   fi
   cmp <(openssl x509 -in "$expected" -outform DER) <(openssl x509 -in "$work/self/$name.pem" -outform DER)
 done
+mkdir "$work/smtp" "$protection/smtp"
+cp -R "$work"/{private,ca.pem,current.pem} "$work/smtp"
+MIS_TEST_DIR="$protection/smtp" php -d disable_functions="$disabled" smtp.php "$root" "$work/smtp"
 php -d disable_functions="$disabled" tab.php "$root" "$work"
 php -d disable_functions="$disabled" vault.php "$root" "$work"
 php -d disable_functions="$disabled" regression.php "$root" "$work" module
 if [[ ${2:-} == --smtp ]]; then
+  python3 smtp_tls.py "$root" "$work"
   python3 loopback.py "$root" "$work"
   openssl smime -verify -CAfile "$work/ca.pem" -in "$work/wire.eml" -out "$work/wire.mime"
 else

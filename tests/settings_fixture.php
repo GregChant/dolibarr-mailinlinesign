@@ -85,3 +85,15 @@ function getDolUserString(string $name, string $default): string
 {
 	return $default;
 }
+
+/**
+ * Build a local URL for a fixture module.
+ *
+ * @param string $path Relative path
+ * @param int $type Native mode
+ * @return string
+ */
+function dol_buildpath(string $path, int $type): string
+{
+	return '/erp/custom'.$path;
+}
