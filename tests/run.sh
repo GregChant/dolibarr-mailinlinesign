@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+root=$(realpath "$1")
+work=$(mktemp -d)
+protection=$(mktemp -d)
+trap 'rm -rf -- "$work" "$protection"' EXIT
+export MIS_TEST_DIR="$protection"
+bash pki.sh "$work" "$protection" 2>"$work/openssl.log"
+disabled=proc_open,popen,exec,shell_exec,system,passthru,set_time_limit
+export MIS_DISABLED="$disabled"
+mkdir "$work/shared"
+cp "$work"/{valid.pem,valid.der,revoked.pem,expired.pem,future.pem} "$work/shared"
+cp -R "$work/private" "$work/shared"
+MIS_SHARED=1 SSL_CERT_FILE="$work/ca.pem" php -d disable_functions="$disabled,curl_init" shared.php "$root" "$work/shared"
+openssl smime -verify -CAfile "$work/ca.pem" -in "$work/shared/shared.eml" -out "$work/shared.mime"
+MIS_SHARED=1 SSL_CERT_FILE="$work/ca.pem" php -d disable_functions="$disabled" automatic.php "$root" "$work/shared"
+MIS_SHARED=1 php -d disable_functions="$disabled" untrusted.php "$root" "$work/shared"
+php -d disable_functions="$disabled" tab.php "$root" "$work"
+php -d disable_functions="$disabled" vault.php "$root" "$work"
+php -d disable_functions="$disabled" regression.php "$root" "$work" module
+if [[ ${2:-} == --smtp ]]; then
+  python3 loopback.py "$root" "$work"
+  openssl smime -verify -CAfile "$work/ca.pem" -in "$work/wire.eml" -out "$work/wire.mime"
+else
+  php -d disable_functions="$disabled" scenarios.php "$root" "$work"
+fi
+python3 check.py "$work"
+for name in signed plain managed; do
+  openssl smime -verify -CAfile "$work/ca.pem" -in "$work/$name.eml" -out "$work/$name.mime"
+done
