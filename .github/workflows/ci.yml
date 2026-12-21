@@ -56,7 +56,7 @@ jobs:
         if: matrix.dolibarr == '24.0.4'
         run: phpcs --standard=../dolibarr/dev/setup/codesniffer/ruleset.xml admin class core src tests
       - name: Tests avec certificats fictifs et SMTP local
-        run: bash tests/run.sh ../dolibarr/htdocs --smtp
+        run: bash tests/run.sh "$GITHUB_WORKSPACE/dolibarr/htdocs" --smtp
       - name: Archive reproductible et somme de contrôle
         run: |
           python3 package.py
