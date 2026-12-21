@@ -1,0 +1,67 @@
+name: MailInlineSign
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Dolibarr ${{ matrix.dolibarr }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dolibarr: '23.0.3'
+            revision: 57d0be7dc97140d7d47e826875ba9256ec3b6357
+          - dolibarr: '24.0.4'
+            revision: 4865620345dcca93e42bad34479d19c850bceea2
+    defaults:
+      run:
+        working-directory: mailinlinesign
+        shell: bash
+    steps:
+      - name: Module
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: mailinlinesign
+          persist-credentials: false
+      - name: Dolibarr
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Dolibarr/dolibarr
+          ref: ${{ matrix.revision }}
+          path: dolibarr
+          persist-credentials: false
+          sparse-checkout: |
+            htdocs
+            dev/setup/codesniffer
+      - name: PHP et outils de contrôle
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends php-codesniffer php-cli php-curl php-mbstring php-xml
+          php -v
+          php -r 'foreach (["curl","mbstring","openssl","sodium"] as $ext) { if (!extension_loaded($ext)) exit(1); }'
+      - name: Syntaxe PHP
+        run: find admin class core src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Conventions Dolibarr
+        if: matrix.dolibarr == '24.0.4'
+        run: phpcs --standard=../dolibarr/dev/setup/codesniffer/ruleset.xml admin class core src tests
+      - name: Tests avec certificats fictifs et SMTP local
+        run: bash tests/run.sh ../dolibarr/htdocs --smtp
+      - name: Archive reproductible et somme de contrôle
+        run: |
+          python3 package.py
+          cp dist/module_mailinlinesign-*.zip.sha256 "$RUNNER_TEMP/checksum"
+          python3 package.py
+          cd dist
+          sha256sum --check "$RUNNER_TEMP/checksum"
+          unzip -t module_mailinlinesign-*.zip
