@@ -131,6 +131,12 @@ class ActionsMailinlinesign extends CommonHookActions
 					throw new RuntimeException();
 				}
 			}
+			if ($smtpKey) {
+				MailInlineSign\Routing::append($object, $vault->smtpSettings($smtpKey));
+			}
+			if ($test) {
+				$object->verifyRecipients();
+			}
 			if ($sign) {
 				$body = MailInlineSign\Content::forSignature($object);
 				$body = isset($accounts[$from]['profile'])

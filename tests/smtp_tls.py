@@ -26,7 +26,7 @@ def dialogue(conn, case):
         return line.rstrip(b"\r\n")
 
     conn.settimeout(8)
-    if case in ("send", "wrong-host", "plain-auth"):
+    if case in ("send", "wrong-host", "plain-auth", "probe-return", "probe-rejected", "send-return"):
         try:
             conn = ctx.wrap_socket(conn, server_side=True)
         except ssl.SSLError:
@@ -74,7 +74,14 @@ def dialogue(conn, case):
     if case == "probe":
         assert read() == b"QUIT"
         return
-    assert read().startswith(b"MAIL FROM:")
+    if case in ("probe-return", "probe-rejected", "send-return"):
+        assert read() == b"MAIL FROM: <bounce@example.test>"
+        if case.startswith("probe-"):
+            reply(b"550 rejected" if case == "probe-rejected" else b"250 OK")
+            assert read() == b"QUIT"
+            return
+    else:
+        assert read() == b"MAIL FROM: <sender@example.test>"
     reply(b"250 OK")
     line = read()
     assert line.startswith(b"RCPT TO:")
@@ -83,8 +90,10 @@ def dialogue(conn, case):
         line = read()
     assert line == b"DATA"
     reply(b"354 go")
-    while read() != b".":
-        pass
+    message = b"\n".join(iter(read, b"."))
+    assert b"sender@example.test" in message
+    assert b"bounce@example.test" not in message
+    assert b"hidden@example.test" not in message
     reply(b"250 accepted")
     assert read() == b"QUIT"
 
@@ -96,7 +105,7 @@ with socket.socket() as server:
     completed = []
 
     def serve():
-        for case in ("probe", "send", "refused", "no-tls", "wrong-host", "plain-auth"):
+        for case in ("probe", "send", "refused", "no-tls", "wrong-host", "plain-auth", "probe-return", "probe-rejected", "send-return"):
             conn, _ = server.accept()
             with conn:
                 dialogue(conn, case)
@@ -113,4 +122,4 @@ with socket.socket() as server:
         check=True, timeout=45,
     )
     thread.join(10)
-    assert len(completed) == 6
+    assert len(completed) == 9

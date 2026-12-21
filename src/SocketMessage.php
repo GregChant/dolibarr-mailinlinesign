@@ -34,6 +34,17 @@ class SocketMessage extends \SMTPs
 	}
 
 	/**
+	 * Preserve the native Errors-To header accessor independently of MAIL FROM.
+	 *
+	 * @param true|string $_part Address component
+	 * @return string|array
+	 */
+	public function getErrorsTo($_part = true)
+	{
+		return $this->envelope->getErrorsTo($_part);
+	}
+
+	/**
 	 * Read the original sender or a component of its address.
 	 *
 	 * @param true|string $_part Address component

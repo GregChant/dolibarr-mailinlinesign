@@ -1,5 +1,6 @@
 <?php
 use MailInlineSign\Settings;
+use MailInlineSign\Policy;
 
 if (!defined('DOL_DOCUMENT_ROOT')) {
 	exit;
@@ -61,12 +62,33 @@ if (filter_var($from, FILTER_VALIDATE_EMAIL)) {
 	}
 	print '</select></label><p>Ports acceptés · 587, 465 et 2525. Utilisez un serveur public avec un certificat valide.</p></details>';
 	print '<p><label>Identifiant SMTP <input class="minwidth250" type="text" name="login" required maxlength="254" value="'.$esc($current['login'] ?? $from).'"></label></p>';
+	print '<fieldset><legend>Copies cachées et retours d’erreur</legend>';
+	print '<p>Dolibarr conserve les copies manuelles et automatiques. Les options suivantes s’ajoutent pour ce compte.</p>';
+	print '<p><label><input type="checkbox" name="mis_self_copy" value="1"'.(!empty($current['copySelf']) ? ' checked' : '').'> Envoyer une copie cachée à l’utilisateur qui envoie le message</label></p>';
+	if (Policy::allowed('certificates')) {
+		$bounceMode = $current['bounceMode'] ?? 'sender';
+		$inherited = getDolGlobalString('MAIN_MAIL_ERRORS_TO') ?: $from;
+		print '<p><label>Copie cachée supplémentaire <input type="email" maxlength="254" name="mis_bcc" value="'.$esc($current['bcc'] ?? '').'"></label></p>';
+		print '<p><label>Retour des erreurs SMTP <select name="mis_bounce_mode">';
+		foreach (['sender'=>'Expéditeur', 'inherit'=>'Réglage Dolibarr · '.$inherited, 'custom'=>'Adresse personnalisée'] as $key => $label) {
+			print '<option value="'.$key.'"'.($bounceMode === $key ? ' selected' : '').'>'.$esc($label).'</option>';
+		}
+		print '</select></label></p>';
+		print '<p><label>Adresse de retour en mode personnalisé <input type="email" maxlength="254" name="mis_bounce" value="'.$esc($bounceMode === 'custom' ? $current['bounce'] : '').'"></label></p>';
+		print '<p>Utilisez une boîte autorisée par votre relais. Le test vérifie l’acceptation de l’adresse différente avec MAIL FROM, sans destinataire. Vérifiez le Return-Path à réception.</p>';
+		if ($bounceMode === 'inherit' && $inherited !== $current['bounce']) {
+			print '<p class="warning">L’adresse de retour a changé. Testez et enregistrez à nouveau ce compte pour reprendre les envois.</p>';
+		}
+	} else {
+		print '<p>Seul un administrateur peut définir une autre adresse de copie ou de retour.</p>';
+	}
+	print '</fieldset>';
 	print '<p><label>Mot de passe SMTP <input type="password" name="mis_smtp_password" required autocomplete="new-password"></label></p>';
 	print '<p>Utilisez le mot de passe de la boîte mail. Chaque enregistrement vérifie la connexion sans envoyer de courriel.</p>';
 	print '<button class="button" type="submit" name="operation" value="test">Tester la connexion</button> ';
 	print '<button class="button" type="submit" name="operation" value="save">Tester et enregistrer</button></form>';
 }
-if ($current) {
+if ($current && (Policy::allowed('certificates') || (empty($current['bcc']) && ($current['bounceMode'] ?? 'sender') === 'sender'))) {
 	print '<hr>';
 	$begin();
 	print '<label><input type="checkbox" name="confirm" value="1" required> Supprimer les identifiants enregistrés pour ce compte.</label> ';

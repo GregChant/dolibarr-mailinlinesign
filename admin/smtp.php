@@ -76,7 +76,7 @@ try {
 	}
 	$profile = new SmtpProfile($vault, $id, $from);
 	$defaults = SmtpProfile::defaults();
-	$revision = hash('sha256', json_encode([$vault->revision(), $id, $from, $defaults], JSON_THROW_ON_ERROR));
+	$revision = hash('sha256', json_encode([$vault->revision(), $id, $from, $defaults, getDolGlobalString('MAIN_MAIL_ERRORS_TO')], JSON_THROW_ON_ERROR));
 	if ($post) {
 		if (!$editable || !hash_equals($revision, (string) GETPOST('revision', 'alphanohtml', 2))) {
 			throw new DomainException('Rechargez la page et reconnectez-vous avant de modifier le compte.');
@@ -86,13 +86,20 @@ try {
 			$profile->remove();
 			$message = 'Compte SMTP personnalisé supprimé. Les règles de priorité habituelles sont rétablies.';
 		} elseif ($operation === 'save' || $operation === 'test') {
-			$config = $profile->prepare(GETPOST('mode', 'aZ09', 2), trim(GETPOST('login', 'alphanohtml', 2)), [
+			$options = [
+				'copySelf'=>GETPOSTINT('mis_self_copy', 2) === 1,
 				'host'=>GETPOST('host', 'alphanohtml', 2),
 				'port'=>GETPOSTINT('port', 2),
 				'security'=>GETPOST('security', 'aZ09', 2),
-			], $misPassword);
+			];
+			if ($manage) {
+				$options['bcc'] = trim(GETPOST('mis_bcc', 'alphanohtml', 2));
+				$options['bounceMode'] = GETPOST('mis_bounce_mode', 'aZ09', 2);
+				$options['bounce'] = trim(GETPOST('mis_bounce', 'alphanohtml', 2));
+			}
+			$config = $profile->prepare(GETPOST('mode', 'aZ09', 2), trim(GETPOST('login', 'alphanohtml', 2)), $options, $misPassword);
 			if (!SmtpTransport::testConnection($config, $misPassword)) {
-				throw new DomainException('Échec de connexion SMTP. Vérifiez le serveur, le chiffrement et les identifiants. Réglages conservés.');
+				throw new DomainException('Échec de connexion SMTP. Vérifiez le serveur, le chiffrement, les identifiants et l’autorisation de l’adresse de retour. Réglages conservés.');
 			}
 			$message = 'Connexion SMTP réussie. Aucun message envoyé et aucun réglage modifié.';
 			if ($operation === 'save') {

@@ -14,6 +14,8 @@ final class SmtpTransport extends SocketMessage
 	private bool $failed = true;
 	private bool $probe = false;
 	private bool $authenticated = false;
+	private bool $accepted = false;
+	private string $bounce = '';
 
 	/**
 	 * Carry references only. Do not attach plaintext credentials to mail objects.
@@ -30,7 +32,7 @@ final class SmtpTransport extends SocketMessage
 	}
 
 	/**
-	 * Test the same TLS and authentication path without submitting an envelope.
+	 * Probe credentials and any alternate reverse path without sending recipients or DATA.
 	 *
 	 * @param array $settings Validated metadata
 	 * @param string $password User-supplied password
@@ -96,6 +98,9 @@ final class SmtpTransport extends SocketMessage
 	private function exchange(array $settings, string $password, string $ip): bool
 	{
 		$this->authenticated = false;
+		$this->accepted = false;
+		$address = Routing::bounce($settings);
+		$this->bounce = $address === $settings['from'] ? '' : $address;
 		$this->setDebug(false);
 		$this->setSMTPTimeout(15);
 		$this->setHost(($settings['security'] === 'tls' ? 'ssl://' : 'tls://').$ip);
@@ -113,7 +118,7 @@ final class SmtpTransport extends SocketMessage
 		$this->setPW($password);
 		try {
 			$result = parent::sendMsg();
-			return $this->authenticated && ($this->probe || ($result && !parent::getErrors()));
+			return $this->authenticated && ($this->probe ? $this->accepted : ($result && !parent::getErrors()));
 		} catch (\Throwable $error) {
 			return false;
 		} finally {
@@ -127,7 +132,7 @@ final class SmtpTransport extends SocketMessage
 	}
 
 	/**
-	 * Stop at authentication for a probe and refuse credentials on cleartext.
+	 * Probe at most MAIL FROM. Never send credentials on cleartext.
 	 *
 	 * @param string $_strSend SMTP command
 	 * @param string|null $_returnCode Expected reply
@@ -146,7 +151,11 @@ final class SmtpTransport extends SocketMessage
 			if (!$this->authenticated) {
 				throw new \RuntimeException();
 			}
+			if ($this->bounce !== '') {
+				$_strSend = 'MAIL FROM: <'.$this->bounce.'>';
+			}
 			if ($this->probe) {
+				$this->accepted = $this->bounce === '' || parent::socket_send_str($_strSend, '250');
 				parent::socket_send_str('QUIT');
 				return false;
 			}
@@ -168,6 +177,6 @@ final class SmtpTransport extends SocketMessage
 	 */
 	public function getErrors(): string
 	{
-		return $this->failed ? 'Échec du compte SMTP personnalisé. Vérifiez la connexion et les identifiants.' : '';
+		return $this->failed ? 'Échec du compte SMTP personnalisé. Vérifiez la connexion, les identifiants et l’adresse de retour.' : '';
 	}
 }

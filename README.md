@@ -1,4 +1,4 @@
-# MailInlineSign 0.5.0 pour Dolibarr
+# MailInlineSign 0.6.0 pour Dolibarr
 
 MailInlineSign corrige les références des logos et images collées et propose la signature S/MIME
 dans **Configuration → E-mails → Images et signatures S/MIME**. Il utilise le transport standard
@@ -13,9 +13,9 @@ explicites sont conservées. Une installation neuve peut fonctionner sans modifi
 
 1. Sauvegarder la base, les documents, la configuration et les clés existantes. Pour une mise
    à jour, lire d’abord les consignes de migration ci-dessous.
-2. Utiliser le ZIP installable `module_mailinlinesign-0.5.0.zip`. Pour le construire à partir
+2. Utiliser le ZIP installable `module_mailinlinesign-0.6.0.zip`. Pour le construire à partir
    de ce dépôt, lancer `python3 package.py` puis `cd dist` et
-   `sha256sum -c module_mailinlinesign-0.5.0.zip.sha256`. L’archive de sources GitHub contient
+   `sha256sum -c module_mailinlinesign-0.6.0.zip.sha256`. L’archive de sources GitHub contient
    aussi les tests. Seul le ZIP construit par le script est destiné à Dolibarr.
 3. Dans **Configuration → Modules/Applications**, déployer le ZIP puis activer Mailinlinesign.
    Ouvrir l’onglet des e-mails ou la roue dentée avec un compte administrateur interne autorisé.
@@ -56,6 +56,30 @@ accessible en IPv4 publique, le port 465, 587 ou 2525, TLS implicite ou STARTTLS
 certificat valide et une authentification LOGIN ou PLAIN dans Dolibarr. OAuth2 et les
 relais privés restent utilisables avec le transport général sans profil personnalisé.
 
+### Copies cachées et retours d’erreur
+
+Dans **Compte SMTP**, les réglages suivants accompagnent les identifiants personnels
+ou partagés. Après modification, saisir le mot de passe et choisir **Tester et enregistrer**.
+
+- **Copie à soi-même** utilise l’adresse de la fiche de l’utilisateur qui envoie le message,
+  y compris pour un compte partagé. Un administrateur disposant du droit 469315 peut
+  ajouter une adresse de copie cachée. Les copies déjà prévues par Dolibarr sont conservées.
+  Le module évite de rajouter une adresse déjà destinataire, respecte les exclusions et
+  suspend ses copies si Dolibarr impose une destination.
+- **Retour des erreurs SMTP** est réservé à cet administrateur. Le choix **Expéditeur**
+  conserve le comportement habituel. **Réglage Dolibarr** reprend `MAIN_MAIL_ERRORS_TO`
+  ou l’expéditeur si le champ est vide. **Adresse personnalisée** accepte une boîte
+  autorisée par le relais. En cas de changement de la valeur héritée, les envois du
+  compte sont bloqués jusqu’à une nouvelle validation par l’administrateur.
+- Le réglage agit sur `MAIL FROM`. L’expéditeur visible, le certificat, l’adresse de réponse
+  et tout en-tête explicite `Errors-To` restent inchangés. Pour une autre adresse de retour,
+  le contrôle de connexion demande au relais d’accepter `MAIL FROM`, puis quitte sans
+  transmettre de destinataire ni de message. Un relais peut encore réécrire cette adresse
+  ou refuser la livraison. Vérifier le `Return-Path` dans la source du message reçu.
+- Sans compte SMTP personnalisé, Dolibarr conserve son routage natif. Une adresse renseignée
+  uniquement dans le champ global des erreurs ne garantit donc pas la redirection des
+  notifications de non-distribution en mode sockets.
+
 ## Signer sur un hébergement mutualisé
 
 Consulter **Compatibilité de l’hébergement**. Il faut PHP 8.1 ou supérieur, OpenSSL et Sodium,
@@ -81,7 +105,10 @@ de passe ni certificat et ne valide aucune modification.
    Pour les autres comptes, choisir **Gérer les signataires**. Chaque signataire doit
    aussi disposer du droit de signature Dolibarr.
 3. Avec un administrateur autorisé à signer, utiliser **M’envoyer un test signé**.
-   Le destinataire doit correspondre à l’adresse de sa fiche. Vérifier la signature et les images
+   Le destinataire principal doit correspondre à l’adresse de sa fiche. Si des copies cachées
+   automatiques supplémentaires sont configurées, cocher la confirmation pour leur envoyer
+   aussi ce test. Si les copies changent, recharger la page. Une destination forcée ou le
+   remplacement d’une adresse du test bloque l’envoi. Vérifier la signature et les images
    à réception. Un relais qui réécrit le message peut invalider la signature.
 4. Confirmer **Activer**. Dès lors les envois standard de l’adresse sont bloqués si le message
    ne peut être signé ou si le compte est sans autorisation. Vérifier les tâches automatiques.
@@ -144,6 +171,10 @@ Le module porte le numéro `469315`. L’activation vérifie les conflits de dé
 | 469315 | Administrer les certificats et les images |
 | 469316 | Gérer les délégations |
 | 469317 | Signer avec une adresse déléguée |
+
+**Depuis 0.5.0**, installer le ZIP sans migration du coffre. Les comptes existants gardent
+l’expéditeur comme adresse de retour et les copies Dolibarr. Pour adopter l’adresse de retour
+globale, sélectionner **Réglage Dolibarr** dans le compte SMTP et valider avec le relais.
 
 **Depuis les versions 0.4.x**, mettre à jour le module et vérifier les droits et un envoi de test.
 Le format du coffre et les identifiants des droits restent inchangés. En cas d’échec initial

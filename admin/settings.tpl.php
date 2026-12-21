@@ -1,6 +1,7 @@
 <?php
 use MailInlineSign\Policy;
 use MailInlineSign\Settings;
+use MailInlineSign\TestMail;
 
 if (!defined('DOL_DOCUMENT_ROOT')) {
 	exit;
@@ -144,8 +145,17 @@ foreach ($settings->profiles as $from => $entry) {
 	print '<p class="'.($days === null ? '' : ($days <= 7 ? 'error' : 'warning')).'">'.$status.$esc(dol_print_date($entry['expires'], 'dayhour')).'</p>';
 	print '<p>Autorité · '.$esc($entry['issuer']).'<br>SHA-256 · <code>'.$esc($entry['fingerprint']).'</code></p>';
 	if ($settings->secure && $days !== 0 && Policy::allowed('sign') && in_array((int) $user->id, $entry['users'], true)) {
-		$begin('test', $from);
-		$end('M’envoyer un test signé à '.$user->email);
+		require_once __DIR__.'/../src/TestMail.php';
+		try {
+			$approval = TestMail::confirmation($settings->vault, $from, (string) $user->email);
+			$begin('test', $from);
+			if ($approval !== '') {
+				print '<p class="warning"><label><input type="checkbox" required name="mis_copies" value="'.$esc($approval).'"> J’accepte que les copies cachées automatiques reçoivent aussi ce test signé.</label></p>';
+			}
+			$end('M’envoyer un test signé à '.$user->email);
+		} catch (DomainException $e) {
+			print '<p class="warning">Vérifiez les adresses de copie automatique avant le test.</p>';
+		}
 	}
 	$label = $days === null ? 'Modifier le certificat' : 'Renouveler le certificat';
 	if ($locked && $settings->manage) {

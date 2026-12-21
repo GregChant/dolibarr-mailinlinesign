@@ -8,11 +8,11 @@ require __DIR__.'/settings_fixture.php';
 $user->admin = 1;
 $_SERVER['HTTPS'] = 'on';
 $_SESSION['dol_logindate'] = time() - 301;
-$render = static function (string $target = '', string $root = '/erp/custom', int $days = 60): string {
+$render = static function (string $target = '', string $root = '/erp/custom', int $days = 60, array $signers = []): string {
 	global $user, $conf;
 	$url = $root.'/mailinlinesign/admin/setup.php';
 	$settings = new Settings(1, new Form());
-	$settings->profiles['sender@example.test'] = ['users'=>[], 'active'=>false, 'expires'=>time() + $days * 86400, 'issuer'=>'Test', 'fingerprint'=>'Test'];
+	$settings->profiles['sender@example.test'] = ['users'=>$signers, 'active'=>false, 'expires'=>time() + $days * 86400, 'issuer'=>'Test', 'fingerprint'=>'Test'];
 	ob_start();
 	require dirname(__DIR__).'/admin/settings.tpl.php';
 	return ob_get_clean();
@@ -47,6 +47,11 @@ check(str_contains($render('new'), 'id="mis-new" open'), 'return to import form'
 check(!str_contains($html, 'mis_self_sign'), 'no self-authorization without signing permission');
 $user->permissions[] = 'sign';
 check(substr_count($render(), 'name="mis_self_sign"') === 2, 'personal import and renewal');
+$conf->global->MAIN_MAIL_AUTOCOPY_TO = 'archive@example.test';
+$warning = $render(signers: [17]);
+check(str_contains($warning, 'required name="mis_copies"') && !str_contains($warning, 'archive@example.test'), 'confirm hidden copies');
+unset($conf->global->MAIN_MAIL_AUTOCOPY_TO);
+check(!str_contains($render(signers: [17]), 'name="mis_copies"'), 'single recipient preview');
 $user->email = 'other@example.test';
 check(substr_count($render(), 'name="mis_self_sign"') === 1, 'unrelated renewal');
 $conf->global->MAIN_INFO_SOCIETE_MAIL = 'sender@example.test';
