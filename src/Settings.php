@@ -49,6 +49,29 @@ final class Settings
 	}
 
 	/**
+	 * Scope explicit self-authorization to native addresses of the current entity.
+	 * The caller must also validate a fresh PKCS#12 upload for the chosen sender.
+	 *
+	 * @return string[]
+	 */
+	public function selfSigningAddresses(): array
+	{
+		global $user;
+		if (!$this->secure || !Policy::recent() || !$this->manage || !$this->delegate
+			|| !Policy::allowed('sign') || !isset($this->people[(int) $user->id])) {
+			return [];
+		}
+		$addresses = [];
+		foreach ([$user->email ?? '', getDolGlobalString('MAIN_INFO_SOCIETE_MAIL')] as $value) {
+			$email = strtolower(trim((string) $value));
+			if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+				$addresses[] = $email;
+			}
+		}
+		return array_unique($addresses);
+	}
+
+	/**
 	 * Generate a stable unique form field for a mailbox.
 	 *
 	 * @param string $from Normalized sender address
@@ -57,6 +80,21 @@ final class Settings
 	public static function signerField(string $from): string
 	{
 		return 'signers_'.substr(hash('sha256', $from), 0, 12);
+	}
+
+	/**
+	 * Native logout prepends DOL_URL_ROOT. Only return to this module's local page.
+	 *
+	 * @param string $url Native module URL
+	 * @return string
+	 */
+	public static function returnPath(string $url): string
+	{
+		if (!str_starts_with($url, DOL_URL_ROOT.'/') || in_array($_SESSION['dol_authmode'] ?? '', ['http', 'forceuser'], true)) {
+			return '';
+		}
+		$path = substr($url, strlen(DOL_URL_ROOT));
+		return preg_match('~^/(?:[a-zA-Z0-9_-]+/)*mailinlinesign/admin/(?:setup|smtp)\.php$~D', $path) ? $path : '';
 	}
 
 	/**
@@ -100,9 +138,12 @@ final class Settings
 		if (!$file || ($file['error'] ?? null) === UPLOAD_ERR_NO_FILE) {
 			return null;
 		}
+		if (in_array($file['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+			throw new \DomainException('La liste dépasse la limite d’envoi PHP. Laissez ce champ vide pour le téléchargement automatique.');
+		}
 		if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])
 			|| !preg_match('/\.(crl|der|pem)$/iD', $file['name']) || filesize($file['tmp_name']) > Revocation::MAX_BYTES) {
-			throw new \DomainException('Joignez une liste .crl, .der ou .pem de 4 Mo maximum.');
+			throw new \DomainException('Joignez une liste .crl, .der ou .pem de 32 Mio maximum.');
 		}
 		return file_get_contents($file['tmp_name']);
 	}
@@ -143,7 +184,7 @@ final class Settings
 			return 'Réglage des images enregistré.';
 		}
 		if (!Policy::recent()) {
-			throw new \DomainException('Déconnectez-vous puis reconnectez-vous à Dolibarr avant cette opération (5 minutes).');
+			throw new \DomainException('Le délai de 5 minutes est écoulé. Utilisez le bouton de modification pour vous reconnecter.');
 		}
 		if ($op === 'migrate' && $this->vault->legacy) {
 			$this->vault->migrate();
@@ -166,7 +207,10 @@ final class Settings
 			$users = array_values(array_unique(array_map('intval', $ids ?: [])));
 			if (array_diff($users, array_keys($this->people))
 				|| in_array((int) $user->id, array_diff($users, $entry['users']), true)) {
-				throw new \DomainException('Choisissez des utilisateurs internes actifs. Seul un autre administrateur peut vous ajouter.');
+				throw new \DomainException('Choisissez des utilisateurs internes actifs. Pour vous ajouter, utilisez le formulaire du certificat ou demandez à un autre administrateur.');
+			}
+			if (!$users && $this->vault->smtpSettings('smtp:0:'.$from)) {
+				throw new \DomainException('Retirez le compte SMTP partagé avant son dernier signataire.');
 			}
 			if (!$users && $entry['active']) {
 				throw new \DomainException('Désactivez la signature avant de retirer le dernier signataire.');
@@ -196,11 +240,29 @@ final class Settings
 			|| !preg_match('/\.(p12|pfx)$/iD', $file['name']) || filesize($file['tmp_name']) > 1048576) {
 			throw new \DomainException('Choisissez un fichier .p12 ou .pfx de 1 Mo maximum.');
 		}
+		$users = $entry['users'] ?? [];
+		$self = GETPOST('mis_self_sign', 'aZ09', 2) === '1' && !in_array((int) $user->id, $users, true);
+		if ($self && !in_array($from, $this->selfSigningAddresses(), true)) {
+			throw new \DomainException('Pour vous autoriser à signer, vérifiez vos droits et utilisez votre adresse Dolibarr ou celle de l’entreprise.');
+		}
 		Trust::ready();
 		$this->vault->checkStorage();
 		$keys = Signature::import($from, file_get_contents($file['tmp_name']), $password, self::uploadedList($revocation));
-		$this->vault->save($from, $entry['users'] ?? [], $entry['active'] ?? false, $keys);
-		Policy::audit($entry ? 'renewed' : 'imported', $from);
-		return $entry ? 'Certificat renouvelé. Délégations et activation conservées.' : 'Certificat importé. Ajoutez les signataires avant activation.';
+		if ($self) {
+			$users[] = (int) $user->id;
+		}
+		$this->vault->save($from, $users, $entry['active'] ?? false, $keys);
+		$event = $entry ? 'renewed' : 'imported';
+		Policy::audit($self ? $event.'.self_authorized' : $event, $from, $self ? $users : []);
+		if ($self) {
+			return 'Certificat enregistré. Vous pouvez maintenant signer avec cette adresse. Envoyez-vous un test signé.';
+		}
+		if (!$entry) {
+			return 'Certificat importé. Ajoutez les signataires avant activation.';
+		}
+		if ($entry['fingerprint'] === $keys['fingerprint']) {
+			return 'Même certificat réimporté. La date d’expiration reste inchangée.';
+		}
+		return 'Certificat remplacé. Signataires et activation conservés. Vérifiez la nouvelle échéance et envoyez un test signé.';
 	}
 }

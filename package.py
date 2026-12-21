@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parent
-out = root / "dist/module_mailinlinesign-0.4.0.zip"
+out = root / "dist/module_mailinlinesign-0.5.0.zip"
 out.parent.mkdir(exist_ok=True)
 files = [
     "README.md",
@@ -13,6 +13,11 @@ files = [
     "src/Distribution.php",
     "src/Revocation.php",
     "admin/setup.php",
+    "admin/smtp.php",
+    "admin/smtp.tpl.php",
+    "src/SmtpProfile.php",
+    "src/SmtpStorage.php",
+    "src/SmtpTransport.php",
     "class/actions_mailinlinesign.class.php",
     "core/modules/modMailinlinesign.class.php",
     "src/Content.php",

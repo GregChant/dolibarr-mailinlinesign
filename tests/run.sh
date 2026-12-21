@@ -17,10 +17,27 @@ MIS_SHARED=1 SSL_CERT_FILE="$work/ca.pem" php -d disable_functions="$disabled,cu
 openssl smime -verify -CAfile "$work/ca.pem" -in "$work/shared/shared.eml" -out "$work/shared.mime"
 MIS_SHARED=1 SSL_CERT_FILE="$work/ca.pem" php -d disable_functions="$disabled" automatic.php "$root" "$work/shared"
 MIS_SHARED=1 php -d disable_functions="$disabled" untrusted.php "$root" "$work/shared"
+php -d disable_functions="$disabled" large.php "$root" "$work"
+php -d disable_functions="$disabled" reconnect.php "$root" "$work"
+mkdir "$work/self" "$protection/self"
+cp -R "$work"/{private,ca.pem,current.pem,valid.pem,revoked.pem} "$work/self"
+MIS_TEST_DIR="$protection/self" php -d disable_functions="$disabled" selfsign.php "$root" "$work/self"
+for name in personal company retained renewed; do
+  openssl smime -verify -CAfile "$work/ca.pem" -in "$work/self/$name.eml" -out "$work/self/$name.mime" -signer "$work/self/$name.pem"
+  expected="$work/cert"
+  if [[ $name == renewed ]]; then
+    expected="$work/renewed.crt"
+  fi
+  cmp <(openssl x509 -in "$expected" -outform DER) <(openssl x509 -in "$work/self/$name.pem" -outform DER)
+done
+mkdir "$work/smtp" "$protection/smtp"
+cp -R "$work"/{private,ca.pem,current.pem} "$work/smtp"
+MIS_TEST_DIR="$protection/smtp" php -d disable_functions="$disabled" smtp.php "$root" "$work/smtp"
 php -d disable_functions="$disabled" tab.php "$root" "$work"
 php -d disable_functions="$disabled" vault.php "$root" "$work"
 php -d disable_functions="$disabled" regression.php "$root" "$work" module
 if [[ ${2:-} == --smtp ]]; then
+  python3 smtp_tls.py "$root" "$work"
   python3 loopback.py "$root" "$work"
   openssl smime -verify -CAfile "$work/ca.pem" -in "$work/wire.eml" -out "$work/wire.mime"
 else

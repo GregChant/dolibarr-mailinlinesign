@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 use MailInlineSign\Policy;
+use MailInlineSign\SmtpProfile;
 
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonhookactions.class.php';
 require_once __DIR__.'/../src/Signature.php';
 require_once __DIR__.'/../src/Vault.php';
+require_once __DIR__.'/../src/SmtpProfile.php';
 
 /**
  * Integrate with Dolibarr mail and administration hooks.
@@ -29,6 +31,17 @@ class ActionsMailinlinesign extends CommonHookActions
 			return 0;
 		}
 		// 23.0.x passes the head by reference without the type parameter.
+		$userTabs = isset($parameters['type']) ? $parameters['type'] === 'user'
+			: (($parameters['head'][0][2] ?? '') === 'user' && str_starts_with($parameters['head'][0][0], DOL_URL_ROOT.'/user/card.php'));
+		if ($userTabs && !empty($object->id) && empty($object->socid)
+			&& (Policy::allowed('certificates') || ((int) $user->id === (int) $object->id && Policy::allowed('sign')))
+			&& !in_array('mailinlinesign_smtp', array_column($parameters['head'], 2), true)) {
+			$parameters['head'][] = [
+				dol_buildpath('/mailinlinesign/admin/smtp.php', 1).'?id='.(int) $object->id,
+				'Compte SMTP',
+				'mailinlinesign_smtp',
+			];
+		}
 		$mailTabs = isset($parameters['type'])
 			? $parameters['type'] === 'email_admin'
 			: in_array(DOL_URL_ROOT.'/admin/mails.php', array_column($parameters['head'], 0), true);
@@ -82,7 +95,7 @@ class ActionsMailinlinesign extends CommonHookActions
 				$accounts[$key] = ['profile'=>$account['profile'], 'users'=>$account['users'], 'active'=>true];
 			}
 			$from = strtolower(CMailFile::getValidAddress($object->addr_from, 2));
-			if (($accounts || $required) && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+			if (($accounts || $required || $vault->hasEntries()) && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
 				throw new RuntimeException();
 			}
 			$test = $object instanceof MailInlineSign\TestMail;
@@ -96,13 +109,15 @@ class ActionsMailinlinesign extends CommonHookActions
 			if ($sign) {
 				Policy::authorize($accounts[$from]);
 			}
+			$smtpKey = SmtpProfile::selected($vault, $from);
 			if ($object->sendmode !== 'smtps') {
-				if ($sign) {
-					return $this->reject($object, 'S/MIME nécessite le transport SMTP/SMTPS avec sockets.');
+				if ($sign || $smtpKey) {
+					return $this->reject($object, 'Ce profil nécessite le transport SMTP/SMTPS avec sockets.');
 				}
 				return 0;
 			}
-			if (!$sign && (!$object->images_encoded || getDolGlobalInt('MAILINLINESIGN_DISABLE_IMAGES'))) {
+			$repair = $object->images_encoded && !getDolGlobalInt('MAILINLINESIGN_DISABLE_IMAGES');
+			if (!$sign && !$repair && !$smtpKey) {
 				return 0;
 			}
 			require_once __DIR__.'/../src/SocketMessage.php';
@@ -110,23 +125,30 @@ class ActionsMailinlinesign extends CommonHookActions
 			if (get_class($object->smtps) !== SMTPs::class || $object->error || $object->errors) {
 				throw new RuntimeException();
 			}
-			if ($sign) {
+			if ($sign || $smtpKey) {
 				$sender = strtolower(trim($object->smtps->getFrom('addr'), '<>'));
 				if ($sender !== $from || empty($user->id) || !empty($user->socid)) {
 					throw new RuntimeException();
 				}
+			}
+			if ($sign) {
 				$body = MailInlineSign\Content::forSignature($object);
 				$body = isset($accounts[$from]['profile'])
 					? MailInlineSign\Signature::sign($entity, $from, $accounts[$from]['profile'], $body)
 					: $vault->sign($from, $body);
 				Policy::audit($test ? 'signed.test' : 'signed', $from);
 			} else {
-				$body = MailInlineSign\Content::repair($object);
+				$body = $repair ? MailInlineSign\Content::repair($object) : $object->smtps->getBodyContent();
 			}
-			$object->smtps = new MailInlineSign\SocketMessage($object->smtps, $body);
-			return 0; // Dolibarr retains its recipient checks, credentials, delivery and after-hooks.
+			if ($smtpKey) {
+				require_once __DIR__.'/../src/SmtpTransport.php';
+				$object->smtps = new MailInlineSign\SmtpTransport($object->smtps, $body, $smtpKey, $entity, $vault->revision());
+			} else {
+				$object->smtps = new MailInlineSign\SocketMessage($object->smtps, $body);
+			}
+			return 0; // Dolibarr retains its recipient checks, delivery and after-hooks.
 		} catch (Throwable $failure) {
-			return $this->reject($object, 'Envoi bloqué. Vérifier les pièces jointes et le profil S/MIME dans MailInlineSign.');
+			return $this->reject($object, 'Envoi bloqué. Vérifier les pièces jointes et les réglages SMTP et S/MIME dans MailInlineSign.');
 		}
 	}
 

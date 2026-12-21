@@ -2,12 +2,15 @@
 declare(strict_types=1);
 namespace MailInlineSign;
 require_once __DIR__.'/Policy.php';
+require_once __DIR__.'/SmtpStorage.php';
 
 /**
  * Manage per-entity encrypted profiles and separate protection keys.
  */
 final class Vault
 {
+	use SmtpStorage;
+
 	private const NAME = 'MAILINLINESIGN_VAULT_SECRET';
 	private string $reference;
 	private array $entries = [];
@@ -273,7 +276,8 @@ final class Vault
 	 */
 	public function profiles(): array
 	{
-		return array_map(static fn ($entry) => array_diff_key($entry, ['sealed'=>1, 'id'=>1]), $this->entries);
+		$profiles = array_filter($this->entries, static fn ($name) => !str_starts_with($name, 'smtp:'), ARRAY_FILTER_USE_KEY);
+		return array_map(static fn ($entry) => array_diff_key($entry, ['sealed'=>1, 'id'=>1]), $profiles);
 	}
 
 	/**
@@ -344,6 +348,9 @@ final class Vault
 	 */
 	public function remove(string $from): void
 	{
+		if ($this->smtpSettings('smtp:0:'.$from)) {
+			throw new \DomainException('Retirez le compte SMTP partagé avant ce certificat.');
+		}
 		$entries = $this->entries;
 		if (!isset($entries[$from]) || $entries[$from]['active'] || in_array($from, Policy::required($this->entity), true)) {
 			throw new \DomainException('Désactivez d’abord la signature. Une adresse obligatoire ne peut pas être retirée.');
@@ -417,17 +424,19 @@ final class Vault
 					continue;
 				}
 				$keys = $rotate ? $this->unseal($from) : $replace[$from];
-				$cert = openssl_x509_parse($keys['cert']);
-				if (!$cert || !openssl_x509_check_private_key($keys['cert'], $keys['pkey'])) {
-					throw new \RuntimeException();
+				if (!isset($entry['smtp'])) {
+					$cert = openssl_x509_parse($keys['cert']);
+					if (!$cert || !openssl_x509_check_private_key($keys['cert'], $keys['pkey'])) {
+						throw new \RuntimeException();
+					}
+					$entry['issuer'] = (string) ($cert['issuer']['CN'] ?? $cert['issuer']['O'] ?? 'Inconnue');
+					$entry['expires'] = $cert['validTo_time_t'];
+					$entry['fingerprint'] = openssl_x509_fingerprint($keys['cert'], 'sha256');
 				}
-				$entry['issuer'] = (string) ($cert['issuer']['CN'] ?? $cert['issuer']['O'] ?? 'Inconnue');
-				$entry['expires'] = $cert['validTo_time_t'];
-				$entry['fingerprint'] = openssl_x509_fingerprint($keys['cert'], 'sha256');
 				$entry['id'] = bin2hex(random_bytes(16));
 				$secret = sodium_crypto_secretbox_keygen();
 				$entry['sealed'] = base64_encode(self::seal(['entity'=>$this->entity, 'from'=>$from, 'keys'=>$keys], $secret));
-				sodium_memzero($keys['pkey']);
+				sodium_memzero($keys[isset($entry['smtp']) ? 'password' : 'pkey']);
 				$path = $this->keyPath($entry['id']);
 				self::write($path, $secret);
 				sodium_memzero($secret);

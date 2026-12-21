@@ -31,7 +31,17 @@ if (empty($user->admin) || !empty($user->socid) || !isModEnabled('mailinlinesign
 header('Cache-Control: no-store');
 $langs->loadLangs(['admin', 'mails', 'other', 'users']);
 $url = dol_buildpath('/mailinlinesign/admin/setup.php', 1);
+$misSaved = false;
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+// Dolibarr posts its native login form to the originally requested page.
+$target = GETPOST('misedit', 'aZ09', 1);
+if (!is_string($target) || !preg_match('/^(?:new|manage|(?:renew|delegate)[a-f0-9]{12})$/D', $target)) {
+	$target = '';
+}
+if ($post && GETPOST('actionlogin', 'aZ09', 2) === 'login') {
+	header('Location: '.$url.($target ? '?misedit='.$target.'#mis-'.$target : ''), true, 303);
+	exit;
+}
 if ($post && (!currentToken() || !hash_equals(currentToken(), (string) GETPOST('token', 'alphanohtml', 2)))) {
 	accessforbidden();
 	exit;
@@ -45,6 +55,7 @@ try {
 			Policy::audit('refused.settings');
 			throw $failure;
 		}
+		$misSaved = true;
 		setEventMessages($notice, null, 'mesgs');
 	}
 } catch (DomainException $e) {
@@ -54,6 +65,12 @@ try {
 }
 unset($misPassword);
 if ($post) {
+	// Keep the correct mailbox in view, including after an invalid upload.
+	if (GETPOST('operation', 'aZ09', 2) === 'renew') {
+		$from = strtolower(trim((string) GETPOST('sender', 'alphanohtml', 2)));
+		$profile = substr(hash('sha256', $from), 0, 12);
+		$url .= $misSaved ? '#mis-profile'.$profile : '?misedit=renew'.$profile.'#mis-renew'.$profile;
+	}
 	header('Location: '.$url, true, 303);
 	exit;
 }

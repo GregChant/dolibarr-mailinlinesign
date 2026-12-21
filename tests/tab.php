@@ -71,6 +71,13 @@ $head = email_admin_prepare_head();
 check(in_array('mailinlinesign', array_column($head, 2), true), 'missing tab');
 $user->admin = 0;
 check(!in_array('mailinlinesign', array_column(email_admin_prepare_head(), 2), true), 'tab visible to non-admin');
+$personal = [['/erp/user/card.php?id=17', 'User', 'user']];
+$h = 1;
+complete_head_from_modules($conf, $langs, $user, $personal, $h, 'user', 'add');
+check(($personal[1][2] ?? '') === 'mailinlinesign_smtp', 'missing personal SMTP tab');
+$other = [['/erp/user/card.php?id=18', 'User', 'user']];
+complete_head_from_modules($conf, $langs, (object) ['id'=>18], $other, $h, 'user', 'add');
+check(count($other) === 1, 'another user SMTP tab exposed');
 echo DOL_VERSION." tab OK\n";
 if (!defined('MAIN_DB_PREFIX')) {
 	define('MAIN_DB_PREFIX', 'llx_');

@@ -1,4 +1,4 @@
-# MailInlineSign 0.4.0 pour Dolibarr
+# MailInlineSign 0.5.0 pour Dolibarr
 
 MailInlineSign corrige les références des logos et images collées et propose la signature S/MIME
 dans **Configuration → E-mails → Images et signatures S/MIME**. Il utilise le transport standard
@@ -13,9 +13,9 @@ explicites sont conservées. Une installation neuve peut fonctionner sans modifi
 
 1. Sauvegarder la base, les documents, la configuration et les clés existantes. Pour une mise
    à jour, lire d’abord les consignes de migration ci-dessous.
-2. Utiliser le ZIP installable `module_mailinlinesign-0.4.0.zip`. Pour le construire à partir
+2. Utiliser le ZIP installable `module_mailinlinesign-0.5.0.zip`. Pour le construire à partir
    de ce dépôt, lancer `python3 package.py` puis `cd dist` et
-   `sha256sum -c module_mailinlinesign-0.4.0.zip.sha256`. L’archive de sources GitHub contient
+   `sha256sum -c module_mailinlinesign-0.5.0.zip.sha256`. L’archive de sources GitHub contient
    aussi les tests. Seul le ZIP construit par le script est destiné à Dolibarr.
 3. Dans **Configuration → Modules/Applications**, déployer le ZIP puis activer Mailinlinesign.
    Ouvrir l’onglet des e-mails ou la roue dentée avec un compte administrateur interne autorisé.
@@ -23,6 +23,38 @@ explicites sont conservées. Une installation neuve peut fonctionner sans modifi
    `MAIN_MAIL_ADD_INLINE_IMAGES_IF_DATA`. Envoyer une offre fictive avec un PNG collé et un PDF
    pour contrôler la réception. Le module traite les images reconnues par Dolibarr. Les liens
    externes et les messages déjà reçus restent inchangés.
+
+## Personnaliser un compte SMTP
+
+Sans personnalisation, Dolibarr garde ses réglages habituels. Pour un compte personnel,
+ouvrir **Utilisateurs et groupes → Utilisateurs → fiche de l’utilisateur → Compte SMTP**.
+Un utilisateur interne actif avec le droit 469317 peut gérer son propre compte. Un administrateur
+avec le droit 469315 peut aussi configurer le compte d’un utilisateur interne de son entité.
+Le droit 469317 est nécessaire pour envoyer avec le compte personnel, même sans certificat.
+
+1. Vérifier l’adresse d’envoi de la fiche. Le formulaire propose cette adresse comme identifiant.
+2. Conserver **Utiliser le serveur Dolibarr avec mes identifiants** pour reprendre le serveur,
+   le port et le chiffrement des courriels standard. Pour un autre fournisseur, sélectionner
+   **Personnaliser le serveur pour ce compte** et ajuster les valeurs préremplies.
+3. Saisir le mot de passe SMTP de la boîte mail. **Tester et enregistrer** vérifie la connexion
+   chiffrée et l’authentification avant de sauvegarder. **Tester la connexion** seul ne sauvegarde
+   rien. Ces tests n’envoient aucun message. Vérifier ensuite la livraison par un envoi de test.
+4. Pour revenir aux réglages habituels, confirmer **Retirer la personnalisation**.
+
+Pour une adresse partagée, ouvrir **Configuration → E-mails → Images et signatures S/MIME**,
+ajouter les signataires du profil de certificat puis choisir **Configurer le SMTP partagé**.
+Les droits 469315 et 469316 sont nécessaires à la configuration. Le compte partagé est
+prioritaire sur le compte personnel pour cette adresse. Seuls les signataires délégués avec
+le droit 469317 peuvent s’en servir, même lorsque la signature automatique est désactivée.
+Retirer la personnalisation avant de supprimer le profil ou son dernier signataire.
+
+En cas d’échec du compte sélectionné, le message est bloqué. Aucun nouvel essai avec
+les identifiants généraux. Le mode hérité suit les changements de port et de chiffrement.
+Après un changement de nom de serveur ou d’adresse personnelle, vérifier la fiche et
+saisir de nouveau le mot de passe. Les profils personnalisés nécessitent un serveur
+accessible en IPv4 publique, le port 465, 587 ou 2525, TLS implicite ou STARTTLS avec
+certificat valide et une authentification LOGIN ou PLAIN dans Dolibarr. OAuth2 et les
+relais privés restent utilisables avec le transport général sans profil personnalisé.
 
 ## Signer sur un hébergement mutualisé
 
@@ -32,19 +64,52 @@ PHP doit pouvoir créer un dossier privé à côté du dossier des documents et 
 temporaire privé. Si les droits d’écriture ou `open_basedir` s’y opposent, demander à
 l’hébergeur un chemin autorisé. Ne pas ouvrir les droits des dossiers au public.
 
-1. Depuis une connexion Dolibarr de moins de cinq minutes, importer le fichier protégé
+Après cinq minutes de session, **Ajouter un certificat**, **Modifier le certificat** et
+**Gérer les signataires** vous déconnectent de Dolibarr dans tous les onglets de la session.
+Enregistrer d’abord les travaux en cours. Se reconnecter sur la page habituelle de Dolibarr.
+Le formulaire choisi s’ouvre pour cinq minutes. Une redirection imposée par Dolibarr ou
+l’authentification externe peut toutefois prendre la priorité. Le retour ne transmet ni mot
+de passe ni certificat et ne valide aucune modification.
+
+1. Choisir **Ajouter un certificat** et importer le fichier protégé
    .p12 ou .pfx de 1 Mo maximum, avec sa chaîne de certification et l’adresse d’expédition
    exacte. Le profil reste inactif. La racine doit être approuvée par le magasin de confiance
    OpenSSL de PHP. Les certificats du fichier importé ne deviennent jamais des racines de confiance.
-2. Dans **Gérer les signataires**, choisir les comptes internes et enregistrer.
-   Chaque compte doit également disposer du droit de signature. Pour vous ajouter,
-   un autre administrateur autorisé doit vous déléguer cette adresse.
+2. Pour signer vous-même, cocher **M’autoriser à signer avec ce certificat** avant
+   l’import. Avec un certificat déjà enregistré, choisir **Modifier le certificat**,
+   fournir à nouveau le fichier et son mot de passe, puis cocher la même case.
+   Pour les autres comptes, choisir **Gérer les signataires**. Chaque signataire doit
+   aussi disposer du droit de signature Dolibarr.
 3. Avec un administrateur autorisé à signer, utiliser **M’envoyer un test signé**.
    Le destinataire doit correspondre à l’adresse de sa fiche. Vérifier la signature et les images
    à réception. Un relais qui réécrit le message peut invalider la signature.
 4. Confirmer **Activer**. Dès lors les envois standard de l’adresse sont bloqués si le message
    ne peut être signé ou si le compte est sans autorisation. Vérifier les tâches automatiques.
    Contrôler les alertes à 30, 15 et 7 jours et renouveler avant l’échéance.
+
+### Administrateur unique
+
+Un administrateur interne actif peut s’autoriser à signer depuis l’adresse de sa fiche ou
+l’adresse principale de l’entreprise de l’entité courante (MAIN_INFO_SOCIETE_MAIL). Il doit
+disposer des trois droits du module. L’option est facultative et décochée par défaut.
+Le certificat doit couvrir l’adresse d’expédition saisie. Un alias ou une adresse de réponse
+ne suffit pas. Pour toute autre adresse, un autre administrateur doit accorder la délégation.
+
+L’opération est journalisée. Un remplacement conserve les autres signataires et l’état
+d’activation. Les délégations restent attachées aux comptes après un changement d’adresse.
+Les revoir lors de tout changement de responsable ou d’adresse.
+
+### Renouveler un certificat
+
+Obtenir le nouveau fichier .p12 ou .pfx auprès de l’autorité de certification. Dans le
+profil de l’adresse, choisir **Renouveler le certificat** dès l’alerte à 30 jours ou
+**Modifier le certificat** plus tôt. Joindre le fichier, saisir son mot de passe et choisir
+**Valider le certificat**. La liste de révocation peut rester vide pour le contrôle automatique.
+Aucune suppression ni désactivation préalable n’est nécessaire.
+
+L’adresse est conservée. En cas de refus du nouveau fichier, le certificat précédent
+reste enregistré et reste soumis aux contrôles habituels de validité et de révocation.
+Vérifier la nouvelle date d’expiration et envoyer un test signé depuis ce profil.
 
 ### Révocation
 
@@ -54,9 +119,13 @@ expiration, cURL peut interroger les points de distribution HTTP ou HTTPS du cer
 utilise des adresses IPv4 publiques contrôlées et fixées pour la requête, sans redirection.
 Seule l’URL publique de la liste est consultée. L’autorité peut observer cette requête.
 
+Laisser le champ de liste vide pour le téléchargement automatique. Le module accepte les
+listes complètes jusqu’à 32 Mio, y compris celles qui dépassent 16 Mio. Sur un mutualisé,
+les limites PHP d’envoi de fichiers et de taille du formulaire concernent l’ajout manuel.
+
 Si le téléchargement échoue, ouvrir **Liste de révocation facultative** lors de l’import ou du
-remplacement et joindre la liste officielle de l’autorité (.crl, .der ou .pem, 4 Mo maximum).
-Pour actualiser manuellement une liste, utiliser **Renouveler le certificat** avec le même fichier
+remplacement et joindre la liste officielle de l’autorité (.crl, .der ou .pem, 32 Mio maximum).
+Pour actualiser manuellement une liste, utiliser **Modifier le certificat** avec le même fichier
 et la nouvelle liste. Les délégations et l’activation sont conservées.
 
 Les listes complètes directes signées RSA PKCS#1 v1.5 ou ECDSA avec SHA-256, SHA-384 ou SHA-512
@@ -75,6 +144,10 @@ Le module porte le numéro `469315`. L’activation vérifie les conflits de dé
 | 469315 | Administrer les certificats et les images |
 | 469316 | Gérer les délégations |
 | 469317 | Signer avec une adresse déléguée |
+
+**Depuis les versions 0.4.x**, mettre à jour le module et vérifier les droits et un envoi de test.
+Le format du coffre et les identifiants des droits restent inchangés. En cas d’échec initial
+sur une grande liste, refaire l’import du certificat en laissant le champ de liste vide.
 
 **Depuis 0.3.0**, suspendre les envois, noter les droits utilisateurs et groupes, désactiver
 l’ancienne version, installer puis réactiver. Les anciens numéros pilotes 497613 à 497615
@@ -105,6 +178,10 @@ rétablit l’envoi natif et peut laisser partir des messages non signés. En ca
 suspendre les envois et restaurer la version et ses sauvegardes correspondantes.
 
 ## Intégration et contrôles
+
+La CI GitHub Actions vérifie les fichiers PHP, les conventions Dolibarr, les envois locaux
+et la reproductibilité du ZIP. Les tests TLS utilisent des certificats fictifs et ne contactent
+aucun fournisseur de messagerie. Le ZIP exclut la CI et les tests.
 
 Le hook `completeTabsHead` complète les onglets produits par `email_admin_prepare_head`. Le hook `sendMail` du contexte mail intervient avant l’envoi par CMailFile. Les contextes emailing, ticket et réinitialisation de mot de passe restent hors périmètre. Les profils avec signature obligatoire bloquent un transport standard incompatible.
 

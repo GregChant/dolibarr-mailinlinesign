@@ -7,6 +7,20 @@ privé d’[Experts Conseils Chanton](https://www.experts-conseils.ch/). Éviter
 pour les problèmes sensibles. Fournir des étapes avec des données fictives. Ne transmettre aucun
 message de client, mot de passe, fichier de configuration, clé ou certificat personnel.
 
+## Comptes SMTP
+
+- Utiliser un mot de passe réservé à la messagerie ou à l’application quand le fournisseur
+  le permet. Vérifier le serveur affiché avant toute saisie. Le formulaire ne restitue aucun
+  mot de passe. Le test de connexion transmet les identifiants au serveur sélectionné.
+- Les identifiants personnalisés sont protégés par le coffre de l’entité et une clé séparée
+  par compte. Sauvegarder le coffre et ses clés avant mise à jour. Avant tout retour en 0.4.x,
+  retirer les profils SMTP ou restaurer ensemble la version précédente et ses sauvegardes.
+- Les tests et les envois personnalisés exigent TLS 1.2 ou supérieur et la vérification
+  du nom du serveur. Les réglages Dolibarr acceptant les certificats autosignés ne sont
+  pas repris. Les comptes partagés réutilisent les délégations S/MIME de l’adresse.
+- Lors d’un départ, désactiver le compte, révoquer ses délégations et changer les mots de
+  passe concernés chez le fournisseur. Désactiver le module rétablit le transport global.
+
 ## Limites et exploitation
 
 - Maintenir Dolibarr, PHP et les bibliothèques système à jour. Vérifier les droits après chaque

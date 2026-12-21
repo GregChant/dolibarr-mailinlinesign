@@ -22,19 +22,27 @@ $end = static function (string $label, string $confirm = '') use ($esc): void {
 	}
 	print '<button class="button small" type="submit">'.$esc($label).'</button></form>';
 };
-$upload = static function (string $from) use ($begin, $end): void {
+$selfAddresses = $settings->selfSigningAddresses();
+$upload = static function (string $from) use ($begin, $end, $selfAddresses, $settings, $user, $esc): void {
 	$begin($from ? 'renew' : 'create', $from);
 	if (!$from) {
 		print '<p><label>Adresse d’expédition <input type="email" name="sender" required placeholder="offres@example.org"></label></p>';
+	} else {
+		print '<p>Fournissez le nouveau fichier et son mot de passe pour <strong>'.$esc($from).'</strong>. Les signataires et le réglage de signature automatique seront conservés.</p>';
 	}
 	print '<p><label>Certificat (1 Mo maximum) <input type="file" name="certificate" accept=".p12,.pfx" required></label></p>';
 	print '<p><label>Mot de passe du fichier <input type="password" autocomplete="new-password" name="mis_password" required></label></p>';
 	if (!defined('MAILINLINESIGN_CRL_FILE')) {
 		print '<details><summary>Liste de révocation facultative</summary>';
-		print '<p>Le module consulte l’adresse indiquée dans le certificat. Si elle est inaccessible, joignez la liste complète et signée de votre autorité.</p>';
-		print '<label>Liste de révocation (4 Mo maximum) <input type="file" name="revocation" accept=".crl,.der,.pem"></label></details>';
+		print '<p>Laissez ce champ vide pour télécharger la liste depuis l’adresse du certificat. Si elle est inaccessible, joignez la liste complète et signée de votre autorité.</p>';
+		print '<label>Liste de révocation (32 Mio maximum, selon la limite PHP) <input type="file" name="revocation" accept=".crl,.der,.pem"></label></details>';
 	}
-	$end($from ? 'Remplacer le certificat' : 'Importer le certificat');
+	if ($selfAddresses && (!$from || (in_array($from, $selfAddresses, true) && !in_array((int) $user->id, $settings->profiles[$from]['users'], true)))) {
+		$eligible = $from ?: implode(' ou ', $selfAddresses);
+		print '<p><label><input type="checkbox" name="mis_self_sign" value="1"> M’autoriser à signer avec ce certificat</label>';
+		print '<br><span class="opacitymedium">Adresse d’expédition requise · '.$esc($eligible).'</span></p>';
+	}
+	$end($from ? 'Valider le certificat' : 'Importer le certificat');
 };
 
 $edit = $settings->secure && Policy::recent();
@@ -55,7 +63,7 @@ if ($settings->secure && $settings->manage) {
 	$end($settings->images ? 'Désactiver' : 'Activer');
 }
 print '<p class="opacitymedium">Les messages signés intègrent toujours leurs images.</p>';
-print '<h2>Signatures S/MIME</h2>';
+print '<h2 id="mis-manage">Signatures S/MIME</h2>';
 if ($settings->manage) {
 	print '<h3>Compatibilité de l’hébergement</h3><ul>';
 	foreach ($settings->diagnostics() as [$ok, $message]) {
@@ -72,8 +80,30 @@ if ($settings->manage) {
 	}
 	print '<p class="opacitymedium">La compatibilité du certificat et de son autorité sera contrôlée à l’import. La correction des images fonctionne sans certificat.</p>';
 }
-if ($settings->secure && !$edit && ($settings->manage || $settings->delegate)) {
-	print '<p class="warning">Pour modifier les certificats ou les délégations, déconnectez-vous puis reconnectez-vous. Vous aurez 5 minutes.</p>';
+$smtpPage = dol_buildpath('/mailinlinesign/admin/smtp.php', 1);
+if (Policy::allowed('sign')) {
+	print '<p><a class="butAction" href="'.$esc($smtpPage.'?id='.(int) $user->id).'">Mon compte SMTP</a></p>';
+}
+$locked = $settings->secure && !$edit && ($settings->manage || $settings->delegate);
+$returnPath = $locked ? Settings::returnPath($url) : '';
+$reconnect = static function (string $label, string $section) use ($esc, $returnPath): void {
+	if (!$returnPath) {
+		return;
+	}
+	print '<form method="post" action="'.$esc(DOL_URL_ROOT.'/user/logout.php').'">';
+	print '<input type="hidden" name="token" value="'.$esc(newToken()).'">';
+	print '<input type="hidden" name="urlfrom" value="'.$esc($returnPath.'?misedit='.$section).'">';
+	print '<button class="button small" type="submit">'.$esc($label).' · Reconnexion</button></form>';
+};
+if ($locked) {
+	if (!$returnPath) {
+		print '<p class="warning">Une nouvelle connexion Dolibarr est nécessaire. La déconnexion automatique est indisponible avec cette configuration.</p>';
+	} else {
+		print '<p class="warning">Enregistrez vos travaux avant de continuer. Les boutons marqués « Reconnexion » ferment votre session Dolibarr dans tous les onglets. Une fois reconnecté, vous aurez 5 minutes pour modifier les réglages S/MIME.</p>';
+		if (!empty($_SESSION['urlfrom']) || getDolGlobalString('MAIN_LOGOUT_GOTO_URL') || getDolUserString('MAIN_LANDING_PAGE', getDolGlobalString('MAIN_LANDING_PAGE'))) {
+			print '<p>Dolibarr impose une redirection. Si nécessaire, revenez dans Configuration → E-mails → Images et signatures S/MIME.</p>';
+		}
+	}
 }
 $refusal = Policy::refusal((int) $conf->entity);
 if ($refusal) {
@@ -84,6 +114,8 @@ if ($settings->vault->legacy) {
 	if ($edit && $settings->manage && $settings->delegate) {
 		$begin('migrate');
 		$end('Migrer le coffre 0.2.0');
+	} elseif ($settings->manage && $settings->delegate) {
+		$reconnect('Migrer le coffre', 'manage');
 	}
 	return;
 }
@@ -95,12 +127,17 @@ foreach ($settings->required as $address) {
 foreach ($settings->profiles as $from => $entry) {
 	$required = in_array($from, $settings->required, true);
 	$active = $entry['active'];
-	print '<h3>'.$esc($from).' · '.($active ? 'Signature activée' : 'Signature désactivée').($required ? ' · Obligatoire' : '').'</h3>';
+	$profile = substr(hash('sha256', $from), 0, 12);
+	print '<h3 id="mis-profile'.$profile.'">'.$esc($from).' · '.($active ? 'Signature activée' : 'Signature désactivée').($required ? ' · Obligatoire' : '').'</h3>';
 	$names = array_map(static fn ($id) => $settings->people[$id] ?? 'Compte indisponible', $entry['users']);
 	print '<p>Signataires autorisés · '.$esc(implode(', ', $names) ?: 'Aucun').'</p>';
 	if (!empty($entry['legacy'])) {
 		print '<p>Profil géré sur le serveur. Contrôle du certificat à l’envoi.</p>';
 		continue;
+	}
+	if ($settings->manage && $settings->delegate) {
+		$sharedLabel = $settings->vault->smtpSettings('smtp:0:'.$from) ? 'Compte SMTP partagé actif' : 'Configurer le SMTP partagé';
+		print '<p><a href="'.$esc($smtpPage.'?shared='.hash('sha256', $from)).'">'.$sharedLabel.'</a></p>';
 	}
 	$days = Policy::deadline($entry['expires']);
 	$status = $days === null ? 'Valable jusqu’au ' : ($days === 0 ? 'Expiré le ' : 'Alerte à '.$days.' jours · Échéance le ');
@@ -110,13 +147,30 @@ foreach ($settings->profiles as $from => $entry) {
 		$begin('test', $from);
 		$end('M’envoyer un test signé à '.$user->email);
 	}
+	$label = $days === null ? 'Modifier le certificat' : 'Renouveler le certificat';
+	if ($locked && $settings->manage) {
+		$reconnect($label, 'renew'.$profile);
+	}
+	if ($edit && $settings->manage) {
+		print '<details id="mis-renew'.$profile.'"'.($target === 'renew'.$profile ? ' open' : '').'><summary>'.$label.'</summary>';
+		$upload($from);
+		print '</details>';
+	}
+	if ($locked && $settings->delegate) {
+		$reconnect('Gérer les signataires', 'delegate'.$profile);
+	}
 	if ($edit && $settings->delegate) {
 		$people = $settings->people;
 		if (!in_array((int) $user->id, $entry['users'], true)) {
 			unset($people[$user->id]);
 		}
-		print '<details><summary>Gérer les signataires</summary>';
-		print '<p>Le droit Dolibarr de signer est requis. Seul un autre administrateur peut vous ajouter.</p>';
+		print '<details id="mis-delegate'.$profile.'"'.($target === 'delegate'.$profile ? ' open' : '').'><summary>Gérer les signataires</summary>';
+		print '<p>Chaque signataire doit disposer du droit de signature dans Dolibarr.</p>';
+		if (!in_array((int) $user->id, $entry['users'], true)) {
+			print in_array($from, $selfAddresses, true)
+				? '<p>Pour vous ajouter, ouvrez « '.$label.' », joignez votre fichier et cochez « M’autoriser à signer avec ce certificat ».</p>'
+				: '<p>Un autre administrateur autorisé peut vous ajouter à cette adresse.</p>';
+		}
 		$begin('delegate', $from);
 		print Form::multiselectarray(Settings::signerField($from), $people, $entry['users'], 0, 0, 'minwidth250');
 		$end('Enregistrer les signataires');
@@ -127,9 +181,6 @@ foreach ($settings->profiles as $from => $entry) {
 			$begin('toggle', $from);
 			$end($active ? 'Désactiver' : 'Activer', $active ? 'Les prochains courriels partiront sans signature.' : 'Bloquer tout envoi standard impossible à signer.');
 		}
-		print '<details><summary>Renouveler le certificat</summary>';
-		$upload($from);
-		print '</details>';
 		if (!$active && !$required) {
 			$begin('delete', $from);
 			$end('Retirer', 'Je confirme le retrait de ce certificat.');
@@ -138,13 +189,15 @@ foreach ($settings->profiles as $from => $entry) {
 	print '<hr>';
 }
 if ($edit && $settings->manage) {
-	print '<details'.(!$settings->profiles ? ' open' : '').'><summary>Ajouter un certificat</summary>';
+	print '<details id="mis-new"'.(!$settings->profiles || $target === 'new' ? ' open' : '').'><summary>Ajouter un certificat</summary>';
 	$upload('');
 	print '</details>';
-	if ($settings->vault->profiles()) {
+	if ($settings->vault->hasEntries()) {
 		print '<details><summary>Maintenance du coffre</summary>';
 		$begin('rotate');
 		$end('Renouveler les clés de protection', 'Je dispose d’une sauvegarde complète.');
 		print '</details>';
 	}
+} elseif ($locked && $settings->manage) {
+	$reconnect('Ajouter un certificat', 'new');
 }
