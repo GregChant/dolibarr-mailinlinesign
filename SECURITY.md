@@ -18,6 +18,11 @@ message de client, mot de passe, fichier de configuration, clé ou certificat pe
 - Les tests et les envois personnalisés exigent TLS 1.2 ou supérieur et la vérification
   du nom du serveur. Les réglages Dolibarr acceptant les certificats autosignés ne sont
   pas repris. Les comptes partagés réutilisent les délégations S/MIME de l’adresse.
+- Réserver la copie supplémentaire et les retours à des boîtes habilitées à recevoir les
+  données des clients. Un avis de non-distribution peut contenir le message d’origine.
+  Seul un administrateur habilité peut retirer un compte avec ces règles. Les copies
+  automatiques confirmées reçoivent aussi les tests S/MIME. Avant un retour en 0.5.0,
+  tenir compte de la perte des règles ajoutées en 0.6.0.
 - Lors d’un départ, désactiver le compte, révoquer ses délégations et changer les mots de
   passe concernés chez le fournisseur. Désactiver le module rétablit le transport global.
 

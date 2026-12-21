@@ -33,6 +33,16 @@ done
 mkdir "$work/smtp" "$protection/smtp"
 cp -R "$work"/{private,ca.pem,current.pem} "$work/smtp"
 MIS_TEST_DIR="$protection/smtp" php -d disable_functions="$disabled" smtp.php "$root" "$work/smtp"
+mkdir "$work/routing" "$protection/routing"
+cp -R "$work"/{private,ca.pem,current.pem} "$work/routing"
+if [[ ${2:-} == --smtp ]]; then
+  MIS_TEST_DIR="$protection/routing" python3 loopback.py "$root" "$work/routing" routing
+  for name in preview alone; do
+    openssl smime -verify -CAfile "$work/ca.pem" -in "$work/routing/$name.eml" -out "$work/routing/$name.mime"
+  done
+else
+  MIS_TEST_DIR="$protection/routing" php -d disable_functions="$disabled" routing.php "$root" "$work/routing"
+fi
 php -d disable_functions="$disabled" tab.php "$root" "$work"
 php -d disable_functions="$disabled" vault.php "$root" "$work"
 php -d disable_functions="$disabled" regression.php "$root" "$work" module

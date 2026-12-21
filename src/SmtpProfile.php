@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace MailInlineSign;
+require_once __DIR__.'/Routing.php';
 
 /**
  * Select credentials for the effective sender without changing Dolibarr globals.
@@ -98,7 +99,7 @@ final class SmtpProfile
 	 *
 	 * @param string $mode Inherit server or override it
 	 * @param string $login Mailbox login
-	 * @param array $server Optional server override
+	 * @param array $server Optional server override and account routing
 	 * @param string $password New password
 	 * @return array
 	 */
@@ -114,13 +115,14 @@ final class SmtpProfile
 			|| str_contains($password, "\0") || !preg_match('//u', $password)) {
 			throw new \DomainException('Saisissez une adresse valide, un identifiant et le mot de passe de la boîte mail.');
 		}
+		$routing = Routing::prepare($server, $this->vault->smtpSettings($this->key) ?? [], $this->from);
 		$server = $mode === 'credentials' ? self::defaults() : $server;
 		$settings = [
 			'mode'=>$mode, 'from'=>$this->from, 'login'=>$login,
 			'host'=>strtolower(trim((string) ($server['host'] ?? ''))),
 			'port'=>(int) ($server['port'] ?? 0), 'security'=>$server['security'] ?? '',
 		];
-		return self::effective($settings);
+		return self::effective($settings + $routing);
 	}
 
 	/**
@@ -131,6 +133,7 @@ final class SmtpProfile
 	 */
 	public static function effective(array $settings): array
 	{
+		Routing::bounce($settings);
 		if ($settings['mode'] === 'credentials') {
 			$defaults = self::defaults();
 			if ($settings['host'] !== $defaults['host']) {
@@ -169,6 +172,10 @@ final class SmtpProfile
 	public function remove(): void
 	{
 		$this->authorize();
+		$current = $this->vault->smtpSettings($this->key);
+		if (!Policy::allowed('certificates') && (!empty($current['bcc']) || ($current['bounceMode'] ?? 'sender') !== 'sender')) {
+			throw new \DomainException('Demandez à un administrateur de retirer ce compte avec ses règles de copie et de retour.');
+		}
 		$this->vault->updateSmtp($this->key, null, '');
 		Policy::audit('smtp.removed', $this->from, [$this->owner]);
 	}

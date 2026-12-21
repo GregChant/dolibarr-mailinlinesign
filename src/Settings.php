@@ -169,7 +169,8 @@ final class Settings
 		if ($op === 'test' && $entry && !$this->vault->legacy) {
 			Policy::authorize($entry);
 			require_once __DIR__.'/TestMail.php';
-			TestMail::deliver($from, (string) $user->email);
+			$approval = GETPOST('mis_copies', 'aZ09', 2);
+			TestMail::deliver($from, (string) $user->email, $approval);
 			return 'Test signé transmis à votre adresse. Vérifiez la coche verte et la signature.';
 		}
 		if (!Policy::allowed($op === 'delegate' ? 'delegate' : 'certificates')) {
