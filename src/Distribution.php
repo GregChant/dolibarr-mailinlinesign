@@ -33,7 +33,7 @@ final class Distribution
 		// Pin the checked address and bound the received bytes even for chunked replies.
 		if (!$curl || !curl_setopt_array($curl, [
 			CURLOPT_RESOLVE=>[$host.':'.$port.':'.$ip], CURLOPT_PROXY=>'', CURLOPT_FOLLOWLOCATION=>false,
-			CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2, CURLOPT_CONNECTTIMEOUT=>3, CURLOPT_TIMEOUT=>6,
+			CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2, CURLOPT_CONNECTTIMEOUT=>3, CURLOPT_TIMEOUT=>18,
 			CURLOPT_WRITEFUNCTION=>static function ($handle, string $chunk) use (&$data): int {
 				if (strlen($data) + strlen($chunk) > Revocation::MAX_BYTES) {
 					return 0;

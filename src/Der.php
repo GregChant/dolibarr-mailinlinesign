@@ -9,6 +9,7 @@ namespace MailInlineSign;
 final class Der
 {
 	private int $offset = 0;
+	private int $limit;
 
 	/**
 	 * Open one bounded byte string.
@@ -17,6 +18,7 @@ final class Der
 	 */
 	public function __construct(private string $data)
 	{
+		$this->limit = strlen($data);
 	}
 
 	/**
@@ -53,7 +55,7 @@ final class Der
 	 */
 	public function tag(): ?int
 	{
-		return isset($this->data[$this->offset]) ? ord($this->data[$this->offset]) : null;
+		return $this->offset < $this->limit ? ord($this->data[$this->offset]) : null;
 	}
 
 	/**
@@ -66,14 +68,28 @@ final class Der
 	public function read(int $tag, bool $encoded = false): string
 	{
 		$start = $this->offset;
-		if ($this->tag() !== $tag || ($tag & 31) === 31 || !isset($this->data[$start + 1])) {
+		$content = $this->consume($tag);
+		$begin = $encoded ? $start : $content;
+		return substr($this->data, $begin, $this->offset - $begin);
+	}
+
+	/**
+	 * Advance within the enclosing sequence without copying its payload.
+	 *
+	 * @param int $tag Expected type
+	 * @return int Content offset
+	 */
+	private function consume(int $tag): int
+	{
+		$start = $this->offset;
+		if ($this->tag() !== $tag || ($tag & 31) === 31 || $start + 1 >= $this->limit) {
 			throw new \UnexpectedValueException();
 		}
 		$this->offset += 2;
 		$size = ord($this->data[$start + 1]);
 		if ($size >= 128) {
 			$count = $size - 128;
-			if ($count < 1 || $count > 3 || !isset($this->data[$this->offset + $count - 1]) || $this->data[$this->offset] === "\0") {
+			if ($count < 1 || $count > 4 || $this->offset + $count > $this->limit || $this->data[$this->offset] === "\0") {
 				throw new \UnexpectedValueException();
 			}
 			$size = 0;
@@ -84,12 +100,12 @@ final class Der
 				throw new \UnexpectedValueException();
 			}
 		}
-		if ($size > strlen($this->data) - $this->offset) {
+		if ($size > $this->limit - $this->offset) {
 			throw new \UnexpectedValueException();
 		}
-		$begin = $encoded ? $start : $this->offset;
+		$begin = $this->offset;
 		$this->offset += $size;
-		return substr($this->data, $begin, $this->offset - $begin);
+		return $begin;
 	}
 
 	/**
@@ -99,7 +115,11 @@ final class Der
 	 */
 	public function sequence(): self
 	{
-		return new self($this->read(0x30));
+		$begin = $this->consume(0x30);
+		$child = new self($this->data);
+		$child->offset = $begin;
+		$child->limit = $this->offset;
+		return $child;
 	}
 
 	/**

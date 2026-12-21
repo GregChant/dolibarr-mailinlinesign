@@ -9,7 +9,7 @@ require_once __DIR__.'/Distribution.php';
  */
 final class Revocation
 {
-	public const MAX_BYTES = 4194304;
+	public const MAX_BYTES = 33554432;
 
 	/**
 	 * Revalidate a signed local list at every use. Never cache a positive mail decision.
@@ -29,7 +29,10 @@ final class Revocation
 				throw new \DomainException('Les révocations sont gérées sur le serveur.');
 			}
 			$files = file_get_contents(MAILINLINESIGN_CRL_FILE);
-			preg_match_all('/-----BEGIN X509 CRL-----.*?-----END X509 CRL-----/s', $files, $matches);
+			$matches = [[]];
+			if (!str_starts_with($files, "\x30")) {
+				preg_match_all('/-----BEGIN X509 CRL-----.*?-----END X509 CRL-----/s', $files, $matches);
+			}
 			$latest = null;
 			foreach ($matches[0] ?: [$files] as $bytes) {
 				$list = self::verified($bytes, $issuerName, $serial, $issuer);
@@ -51,8 +54,11 @@ final class Revocation
 			throw new \RuntimeException();
 		}
 		try {
-			$cached = is_file($path) && !is_link($path) ? file_get_contents($path) : '';
-			$current = $cached !== '' ? self::verified($cached, $issuerName, $serial, $issuer) : null;
+			clearstatcache(true, $path);
+			$size = is_file($path) && !is_link($path) ? filesize($path) : 0;
+			$cached = $size && $size <= self::MAX_BYTES ? file_get_contents($path, false, null, 0, $size + 1) : '';
+			$current = $cached && strlen($cached) === $size ? self::verified($cached, $issuerName, $serial, $issuer) : null;
+			unset($cached);
 			if ($current && $upload === null) {
 				self::authorize($current);
 				return;

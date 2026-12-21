@@ -155,7 +155,7 @@ function check($ok, $why)
 $dolibarr_main_url_root = 'https://mail.example.test/erp';
 $dolibarr_main_data_root = DOL_DATA_ROOT;
 $user = new class {
-	public $id = 17, $admin = 0, $socid = 0, $statut = 1;
+	public $email = 'sender@example.test', $id = 17, $admin = 0, $socid = 0, $statut = 1;
 	public $permissions = ['sign', 'certificates', 'delegate'];
 
 	/**

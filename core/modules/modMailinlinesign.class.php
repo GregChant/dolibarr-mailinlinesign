@@ -46,7 +46,7 @@ class modMailinlinesign extends DolibarrModules
 		$this->module_position = '80';
 		$this->name = 'Mailinlinesign';
 		$this->description = 'Images intégrées et signature S/MIME pour les courriels SMTPs standard';
-		$this->version = '0.4.0';
+		$this->version = '0.4.2';
 		$this->const_name = 'MAIN_MODULE_MAILINLINESIGN';
 		$this->picto = 'email';
 		$this->phpmin = [8, 1];

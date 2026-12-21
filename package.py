@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parent
-out = root / "dist/module_mailinlinesign-0.4.0.zip"
+out = root / "dist/module_mailinlinesign-0.4.2.zip"
 out.parent.mkdir(exist_ok=True)
 files = [
     "README.md",
